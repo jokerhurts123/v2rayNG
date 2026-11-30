@@ -12,24 +12,30 @@ index 052d468c..982ba1d7 100644
  ) : Serializable
  
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
-index 686a509c..4e970940 100644
+index 686a509c..3ed8bf2b 100644
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
-@@ -594,6 +594,22 @@ object AngConfigManager {
+@@ -594,6 +594,28 @@ object AngConfigManager {
          MmkvManager.removeServers(invalidServers, subId)
      }
  
 +    internal fun selectTimedOutServers(
 +        subscriptionGuids: Collection<String>,
 +        results: Map<String, Long>,
++        protectedGuids: Collection<String> = emptyList(),
 +    ): List<String> {
++        val protected = protectedGuids.toSet()
 +        return subscriptionGuids.distinct().filter { guid ->
-+            (results[guid] ?: 0L) < 0L
++            guid !in protected && (results[guid] ?: 0L) < 0L
 +        }
 +    }
 +
 +    fun removeTimedOutServers(subId: String, results: Map<String, Long>): Int {
-+        val timedOutServers = selectTimedOutServers(MmkvManager.decodeServerList(subId), results)
++        val subscriptionGuids = MmkvManager.decodeServerList(subId)
++        val policyGroupGuids = subscriptionGuids.filter { guid ->
++            MmkvManager.decodeServerConfig(guid)?.configType == EConfigType.POLICYGROUP
++        }
++        val timedOutServers = selectTimedOutServers(subscriptionGuids, results, policyGroupGuids)
 +        if (timedOutServers.isEmpty()) return 0
 +        MmkvManager.removeServers(timedOutServers, subId)
 +        return timedOutServers.size
@@ -220,10 +226,10 @@ index 0ee40907..880c48fd 100644
          }
 diff --git a/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
 new file mode 100644
-index 00000000..a11d40df
+index 00000000..11783dab
 --- /dev/null
 +++ b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,50 @@
 +package com.v2ray.ang.handler
 +
 +import org.junit.jupiter.api.Assertions.assertEquals
@@ -237,6 +243,17 @@ index 00000000..a11d40df
 +        val results = mapOf("a" to -1L, "b" to 120L, "c" to 0L)
 +
 +        assertEquals(listOf("a"), AngConfigManager.selectTimedOutServers(subscriptionGuids, results))
++    }
++
++    @Test
++    fun `protected policy groups are not selected`() {
++        val subscriptionGuids = listOf("group", "node")
++        val results = mapOf("group" to -1L, "node" to -1L)
++
++        assertEquals(
++            listOf("node"),
++            AngConfigManager.selectTimedOutServers(subscriptionGuids, results, listOf("group"))
++        )
 +    }
 +
 +    @Test
