@@ -1,1 +1,153 @@
+diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/dto/V2rayNShareItem.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/dto/V2rayNShareItem.kt
+index 1d0aff3e..7370d752 100644
+--- a/V2rayNG/app/src/main/java/com/v2ray/ang/dto/V2rayNShareItem.kt
++++ b/V2rayNG/app/src/main/java/com/v2ray/ang/dto/V2rayNShareItem.kt
+@@ -131,7 +131,7 @@ data class V2rayNShareItem(
+             sni = Sni,
+             alpn = Alpn,
+             fingerPrint = Fingerprint,
+-            insecure = AllowInsecure?.toBoolean(),
++            insecure = false,
+             echConfigList = EchConfigList,
+             verifyPeerCertByName = VerifyPeerCertByName,
+             pinnedCA256 = CertSha,
+diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt
+index 4aab0a97..533f6f90 100644
+--- a/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt
++++ b/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt
+@@ -73,13 +73,7 @@ open class FmtBase {
+         if (config.security != AppConfig.TLS && config.security != AppConfig.REALITY) {
+             config.security = null
+         }
+-        // Support multiple possible query keys for allowInsecure like the C# implementation
+-        val allowInsecureKeys = arrayOf("insecure", "allowInsecure", "allow_insecure")
+-        config.insecure = when {
+-            allowInsecureKeys.any { queryParam[it] == "1" } -> true
+-            allowInsecureKeys.any { queryParam[it] == "0" } -> false
+-            else -> false
+-        }
++        config.insecure = false
+         config.sni = queryParam["sni"]
+         config.fingerPrint = queryParam["fp"]
+         config.alpn = queryParam["alpn"]
+diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VmessFmt.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VmessFmt.kt
+index ef102270..af19bb4f 100644
+--- a/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VmessFmt.kt
++++ b/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VmessFmt.kt
+@@ -82,11 +82,7 @@ object VmessFmt : FmtBase() {
+         config.sni = vmessQRCode.sni
+         config.fingerPrint = vmessQRCode.fp
+         config.alpn = vmessQRCode.alpn
+-        config.insecure = when (vmessQRCode.insecure) {
+-            "1" -> true
+-            "0" -> false
+-            else -> false
+-        }
++        config.insecure = false
+         config.verifyPeerCertByName = vmessQRCode.vcn
+         config.pinnedCA256 = vmessQRCode.pcs
+ 
+diff --git a/V2rayNG/app/src/test/java/com/v2ray/ang/fmt/AllowInsecureParsingTest.kt b/V2rayNG/app/src/test/java/com/v2ray/ang/fmt/AllowInsecureParsingTest.kt
+new file mode 100644
+index 00000000..c7283d2e
+--- /dev/null
++++ b/V2rayNG/app/src/test/java/com/v2ray/ang/fmt/AllowInsecureParsingTest.kt
+@@ -0,0 +1,97 @@
++package com.v2ray.ang.fmt
++
++import android.text.TextUtils
++import android.util.Base64
++import com.v2ray.ang.dto.V2rayNShareItem
++import com.v2ray.ang.dto.entities.ProfileItem
++import com.v2ray.ang.enums.EConfigType
++import com.v2ray.ang.util.JsonUtil
++import org.junit.jupiter.api.AfterEach
++import org.junit.jupiter.api.Assertions.assertEquals
++import org.junit.jupiter.api.BeforeEach
++import org.junit.jupiter.api.Test
++import org.mockito.MockedStatic
++import org.mockito.Mockito
++import org.mockito.Mockito.mockStatic
++import java.util.Base64 as JavaBase64
++
++class AllowInsecureParsingTest {
++
++    private lateinit var base64Mock: MockedStatic<Base64>
++    private lateinit var textUtilsMock: MockedStatic<TextUtils>
++
++    @BeforeEach
++    fun setUp() {
++        base64Mock = mockStatic(Base64::class.java, Mockito.RETURNS_DEFAULTS)
++        base64Mock.`when`<ByteArray> { Base64.decode(Mockito.anyString(), Mockito.anyInt()) }
++            .thenAnswer { invocation ->
++                val input = invocation.arguments[0] as String
++                val flags = invocation.arguments[1] as Int
++                val decoder = if ((flags and Base64.URL_SAFE) != 0) {
++                    JavaBase64.getUrlDecoder()
++                } else {
++                    JavaBase64.getDecoder()
++                }
++                decoder.decode(input)
++            }
++
++        textUtilsMock = mockStatic(TextUtils::class.java, Mockito.RETURNS_DEFAULTS)
++        textUtilsMock.`when`<Boolean> { TextUtils.isEmpty(Mockito.any()) }
++            .thenAnswer { invocation -> (invocation.arguments[0] as? CharSequence).isNullOrEmpty() }
++    }
++
++    @AfterEach
++    fun tearDown() {
++        base64Mock.close()
++        textUtilsMock.close()
++    }
++
++    @Test
++    fun queryParametersNeverEnableInsecureTls() {
++        for (key in listOf("insecure", "allowInsecure", "allow_insecure")) {
++            val config = ProfileItem.create(EConfigType.VLESS).apply { insecure = true }
++
++            VlessFmt.getItemFormQuery(config, mapOf(key to "1"))
++
++            assertEquals(false, config.insecure, key)
++        }
++    }
++
++    @Test
++    fun nodeUrisNeverEnableInsecureTls() {
++        assertEquals(
++            false,
++            VlessFmt.parse("vless://id@example.com:443?security=tls&allowInsecure=1#vless")?.insecure
++        )
++        assertEquals(
++            false,
++            TrojanFmt.parse("trojan://pwd@example.com:443?security=tls&insecure=1#trojan").insecure
++        )
++        assertEquals(
++            false,
++            VmessFmt.parse("vmess://id@example.com:443?security=tls&allow_insecure=1#vmess")?.insecure
++        )
++        assertEquals(
++            false,
++            Hysteria2Fmt.parse("hy2://pwd@example.com:443?security=tls&insecure=1#hy2").insecure
++        )
++    }
++
++    @Test
++    fun vmessQrCodeNeverEnablesInsecureTls() {
++        val json = """{"v":"2","ps":"vmess","add":"example.com","port":"443","id":"uuid","aid":"0","net":"tcp","type":"none","tls":"tls","insecure":"1"}"""
++        val encoded = JavaBase64.getEncoder().encodeToString(json.toByteArray())
++
++        val profile = VmessFmt.parse("vmess://$encoded")
++
++        assertEquals(false, profile?.insecure)
++    }
++
++    @Test
++    fun v2rayNShareItemNeverEnablesInsecureTls() {
++        val json = """{"IndexId":"1","ConfigType":5,"Remarks":"vless","Address":"example.com","Port":443,"Password":"pwd","Network":"raw","StreamSecurity":"tls","AllowInsecure":"true"}"""
++        val item = JsonUtil.fromJson(json, V2rayNShareItem::class.java)!!
++
++        assertEquals(false, item.toProfileItem().insecure)
++    }
++}
 
