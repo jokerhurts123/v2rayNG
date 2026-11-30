@@ -25,6 +25,11 @@ jobs:
         git apply --check patches/force-allow-insecure-false.patch
         git apply patches/force-allow-insecure-false.patch
 
+    - name: Apply remove-timed-out patch
+      run: |
+        git apply --check patches/remove-timed-out-servers-after-real-ping.patch
+        git apply patches/remove-timed-out-servers-after-real-ping.patch
+
     - name: Setup Android SDK
       uses: android-actions/setup-android@v4
       with:
