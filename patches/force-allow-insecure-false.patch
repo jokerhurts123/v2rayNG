@@ -1,5 +1,5 @@
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/dto/V2rayNShareItem.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/dto/V2rayNShareItem.kt
-index 1d0aff3e..7370d752 100644
+index 1d0aff3e..7370d752 100645
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/dto/V2rayNShareItem.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/dto/V2rayNShareItem.kt
 @@ -131,7 +131,7 @@ data class V2rayNShareItem(
@@ -12,7 +12,7 @@ index 1d0aff3e..7370d752 100644
              verifyPeerCertByName = VerifyPeerCertByName,
              pinnedCA256 = CertSha,
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt
-index 4aab0a97..533f6f90 100644
+index 4aab0a97..533f6f90 100645
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt
 @@ -73,13 +73,7 @@ open class FmtBase {
@@ -31,7 +31,7 @@ index 4aab0a97..533f6f90 100644
          config.fingerPrint = queryParam["fp"]
          config.alpn = queryParam["alpn"]
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VmessFmt.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VmessFmt.kt
-index ef102270..af19bb4f 100644
+index ef102270..af19bb4f 100645
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VmessFmt.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VmessFmt.kt
 @@ -82,11 +82,7 @@ object VmessFmt : FmtBase() {
@@ -48,7 +48,7 @@ index ef102270..af19bb4f 100644
          config.pinnedCA256 = vmessQRCode.pcs
  
 diff --git a/V2rayNG/app/src/test/java/com/v2ray/ang/fmt/AllowInsecureParsingTest.kt b/V2rayNG/app/src/test/java/com/v2ray/ang/fmt/AllowInsecureParsingTest.kt
-new file mode 100644
+new file mode 100645
 index 00000000..c7283d2e
 --- /dev/null
 +++ b/V2rayNG/app/src/test/java/com/v2ray/ang/fmt/AllowInsecureParsingTest.kt
@@ -146,8 +146,8 @@ index 00000000..c7283d2e
 +    fun v2rayNShareItemNeverEnablesInsecureTls() {
 +        val json = """{"IndexId":"1","ConfigType":5,"Remarks":"vless","Address":"example.com","Port":443,"Password":"pwd","Network":"raw","StreamSecurity":"tls","AllowInsecure":"true"}"""
 +        val item = JsonUtil.fromJson(json, V2rayNShareItem::class.java)!!
++        val profile = item.toProfileItem() ?: error("Expected V2rayN item to convert to a profile")
 +
-+        assertEquals(false, item.toProfileItem().insecure)
++        assertEquals(false, profile.insecure)
 +    }
 +}
-
