@@ -1,0 +1,262 @@
+diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/dto/TestServiceMessage.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/dto/TestServiceMessage.kt
+index 052d468c..982ba1d7 100644
+--- a/V2rayNG/app/src/main/java/com/v2ray/ang/dto/TestServiceMessage.kt
++++ b/V2rayNG/app/src/main/java/com/v2ray/ang/dto/TestServiceMessage.kt
+@@ -6,6 +6,7 @@ data class TestServiceMessage(
+     val key: Int,
+     val subscriptionId: String = "",
+     val serverGuids: List<String> = emptyList(),
+-    val onlyTcp: Boolean = false
++    val onlyTcp: Boolean = false,
++    val removeTimedOutAfterTest: Boolean = false
+ ) : Serializable
+ 
+diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
+index 686a509c..4e970940 100644
+--- a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
++++ b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
+@@ -594,6 +594,22 @@ object AngConfigManager {
+         MmkvManager.removeServers(invalidServers, subId)
+     }
+ 
++    internal fun selectTimedOutServers(
++        subscriptionGuids: Collection<String>,
++        results: Map<String, Long>,
++    ): List<String> {
++        return subscriptionGuids.distinct().filter { guid ->
++            (results[guid] ?: 0L) < 0L
++        }
++    }
++
++    fun removeTimedOutServers(subId: String, results: Map<String, Long>): Int {
++        val timedOutServers = selectTimedOutServers(MmkvManager.decodeServerList(subId), results)
++        if (timedOutServers.isEmpty()) return 0
++        MmkvManager.removeServers(timedOutServers, subId)
++        return timedOutServers.size
++    }
++
+     /**
+      * Sorts servers by test results for a subscription.
+      *
+diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/MmkvManager.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/MmkvManager.kt
+index 9137eaa1..fed74d58 100644
+--- a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/MmkvManager.kt
++++ b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/MmkvManager.kt
+@@ -100,6 +100,18 @@ object MmkvManager {
+         if (!success) throw ProfileStorageException(message)
+     }
+ 
++    private fun restoreStringValue(storage: MMKV, key: String, value: String?) {
++        if (value == null) {
++            storage.remove(key)
++        } else {
++            storage.encode(key, value)
++        }
++    }
++
++    private fun restoreStringValues(storage: MMKV, values: Map<String, String?>) {
++        values.forEach { (key, value) -> restoreStringValue(storage, key, value) }
++    }
++
+     private fun persistServerList(serverList: List<String>, subscriptionId: String): Boolean {
+         return mainStorage.encode(serverListKey(subscriptionId), JsonUtil.toJson(serverList))
+     }
+@@ -451,20 +463,38 @@ object MmkvManager {
+      */
+     fun removeServers(guids: List<String>, subscriptionId: String) {
+         if (guids.isEmpty()) return
+-        val subId = getSubscriptionId(subscriptionId)
+-        val serverList = decodeServerList(subId)
+-        if (serverList.removeAll(guids)) {
+-            encodeServerList(serverList, subId)
+-        }
+-
+-        val selectedServer = getSelectServer()
+-        guids.forEach { guid ->
+-            if (selectedServer == guid) {
+-                mainStorage.remove(KEY_SELECTED_SERVER)
++        withProfileIndexLock {
++            val subId = getSubscriptionId(subscriptionId)
++            val listKey = serverListKey(subId)
++            val previousList = mainStorage.decodeString(listKey)
++            val previousSelection = mainStorage.decodeString(KEY_SELECTED_SERVER)
++            val previousProfiles = guids.associateWith { profileFullStorage.decodeString(it) }
++            val previousAffiliations = guids.associateWith { serverAffStorage.decodeString(it) }
++            val previousRawConfigs = guids.associateWith { serverRawStorage.decodeString(it) }
++            val serverList = decodeServerList(subId)
++            val indexChanged = serverList.removeAll(guids)
++            try {
++                if (indexChanged) {
++                    requireStorageWrite(
++                        persistServerList(serverList, subId),
++                        "Failed to publish profile index",
++                    )
++                }
++                val selectedServer = getSelectServer()
++                guids.forEach { guid ->
++                    if (selectedServer == guid) {
++                        mainStorage.remove(KEY_SELECTED_SERVER)
++                    }
++                }
++                removeProfilePayloads(guids)
++            } catch (error: Exception) {
++                restoreStringValue(mainStorage, listKey, previousList)
++                restoreStringValue(mainStorage, KEY_SELECTED_SERVER, previousSelection)
++                restoreStringValues(profileFullStorage, previousProfiles)
++                restoreStringValues(serverAffStorage, previousAffiliations)
++                restoreStringValues(serverRawStorage, previousRawConfigs)
++                throw error
+             }
+-            profileFullStorage.remove(guid)
+-            serverAffStorage.remove(guid)
+-            serverRawStorage.remove(guid)
+         }
+     }
+ 
+diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt
+index 3ba2e721..951c904c 100644
+--- a/V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt
++++ b/V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt
+@@ -118,6 +118,7 @@ class CoreTestService : Service() {
+         }
+ 
+         if (guidsList.isNotEmpty()) {
++            val results = ConcurrentHashMap<String, Long>()
+             lateinit var worker: RealPingWorkerService
+             worker = RealPingWorkerService(
+                 context = this,
+@@ -125,7 +126,7 @@ class CoreTestService : Service() {
+                 onlyTcp = message.onlyTcp,
+                 onEvent = { event ->
+                     if (activeWorkers.containsKey(worker)) {
+-                        handleWorkerEvent(event, message, requestId) { activeWorkers.remove(worker) }
++                        handleWorkerEvent(event, message, requestId, results) { activeWorkers.remove(worker) }
+                     }
+                 }
+             )
+@@ -138,7 +139,13 @@ class CoreTestService : Service() {
+         }
+     }
+ 
+-    private fun handleWorkerEvent(event: RealPingEvent, message: TestServiceMessage, requestId: String, onWorkerDone: () -> Unit) {
++    private fun handleWorkerEvent(
++        event: RealPingEvent,
++        message: TestServiceMessage,
++        requestId: String,
++        results: ConcurrentHashMap<String, Long>,
++        onWorkerDone: () -> Unit,
++    ) {
+         when (event) {
+             is RealPingEvent.Progress -> {
+                 NotificationHelper.updateNotification(
+@@ -151,6 +158,7 @@ class CoreTestService : Service() {
+             }
+ 
+             is RealPingEvent.Result -> {
++                results[event.guid] = event.delayMillis
+                 MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
+                 MessageHelper.sendMsg2UI(
+                     this,
+@@ -162,7 +170,17 @@ class CoreTestService : Service() {
+ 
+             is RealPingEvent.Finish -> {
+                 if (message.subscriptionId.isNotEmpty()) {
+-                    if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
++                    if (message.removeTimedOutAfterTest) {
++                        try {
++                            AngConfigManager.removeTimedOutServers(message.subscriptionId, results)
++                        } catch (error: Exception) {
++                            LogUtil.e(
++                                AppConfig.TAG,
++                                "CoreTestService failed to remove timed-out servers for subscription ${message.subscriptionId}",
++                                error
++                            )
++                        }
++                    } else if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
+                         AngConfigManager.removeInvalidServer(message.subscriptionId)
+                     }
+ 
+diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt
+index 0ee40907..880c48fd 100644
+--- a/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt
++++ b/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt
+@@ -380,8 +380,8 @@ class MainViewModel(
+         when (action) {
+             MainAction.Initialize -> initialize()
+             MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
+-            MainAction.TestAllServers -> testAllRealPing(true)
+-            MainAction.TestRealAllServers -> testAllRealPing()
++            MainAction.TestAllServers -> testAllRealPing(onlyTcp = true)
++            MainAction.TestRealAllServers -> testAllRealPing(removeTimedOutAfterTest = true)
+             MainAction.CancelTesting -> cancelAllPing()
+             MainAction.RemoveAllServers -> removeAllServerAsync()
+             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
+@@ -938,7 +938,7 @@ class MainViewModel(
+         }
+     }
+ 
+-    fun testAllRealPing(onlyTcp: Boolean = false) {
++    fun testAllRealPing(onlyTcp: Boolean = false, removeTimedOutAfterTest: Boolean = false) {
+         cancelAllPing()
+         val groupId = uiState.value.selectedGroupId
+         val servers = currentServers()
+@@ -963,7 +963,8 @@ class MainViewModel(
+             key = AppConfig.MSG_MEASURE_CONFIG_START,
+             subscriptionId = groupId,
+             serverGuids = if (uiState.value.searchQuery.isNotEmpty()) serverGuids else emptyList(),
+-            onlyTcp = onlyTcp
++            onlyTcp = onlyTcp,
++            removeTimedOutAfterTest = removeTimedOutAfterTest && groupId.isNotEmpty()
+         )
+         _uiState.update {
+             it.copy(
+@@ -1004,6 +1005,7 @@ class MainViewModel(
+         if (testRequests.completeBulk(requestId) == null) return
+         resetTestStatus()
+         viewModelScope.launch(ioDispatcher) {
++            refreshSelectedGuid()
+             cacheMutex.withLock { groupDataCache.clear() }
+             reloadAllGroups(_uiState.value.groups.map { it.id })
+         }
+diff --git a/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
+new file mode 100644
+index 00000000..ff146816
+--- /dev/null
++++ b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
+@@ -0,0 +1,36 @@
++package com.v2ray.ang.handler
++
++import org.junit.jupiter.api.Assertions.assertEquals
++import org.junit.jupiter.api.Test
++
++class TimedOutServerSelectionTest {
++
++    @Test
++    fun `selects only timed out servers still present in the subscription`() {
++        val subscriptionGuids = listOf("a", "b", "c", "a")
++        val results = mapOf("a" to -1L, "b" to 120L, "c" to 0L)
++
++        assertEquals(listOf("a"), selectTimedOutServers(subscriptionGuids, results))
++    }
++
++    @Test
++    fun `stale failures outside this test run are not selected`() {
++        val subscriptionGuids = listOf("stale", "fresh")
++        val results = mapOf("fresh" to -1L)
++
++        assertEquals(listOf("fresh"), selectTimedOutServers(subscriptionGuids, results))
++    }
++
++    @Test
++    fun `tested servers no longer in the subscription are ignored`() {
++        val subscriptionGuids = listOf("kept")
++        val results = mapOf("removed" to -1L, "kept" to -1L)
++
++        assertEquals(listOf("kept"), selectTimedOutServers(subscriptionGuids, results))
++    }
++
++    @Test
++    fun `empty subscription selects nothing`() {
++        assertEquals(emptyList<String>(), selectTimedOutServers(emptyList(), mapOf("a" to -1L)))
++    }
++}
