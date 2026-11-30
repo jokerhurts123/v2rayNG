@@ -220,10 +220,10 @@ index 0ee40907..880c48fd 100644
          }
 diff --git a/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
 new file mode 100644
-index 00000000..ff146816
+index 00000000..a11d40df
 --- /dev/null
 +++ b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,39 @@
 +package com.v2ray.ang.handler
 +
 +import org.junit.jupiter.api.Assertions.assertEquals
@@ -236,7 +236,7 @@ index 00000000..ff146816
 +        val subscriptionGuids = listOf("a", "b", "c", "a")
 +        val results = mapOf("a" to -1L, "b" to 120L, "c" to 0L)
 +
-+        assertEquals(listOf("a"), selectTimedOutServers(subscriptionGuids, results))
++        assertEquals(listOf("a"), AngConfigManager.selectTimedOutServers(subscriptionGuids, results))
 +    }
 +
 +    @Test
@@ -244,7 +244,7 @@ index 00000000..ff146816
 +        val subscriptionGuids = listOf("stale", "fresh")
 +        val results = mapOf("fresh" to -1L)
 +
-+        assertEquals(listOf("fresh"), selectTimedOutServers(subscriptionGuids, results))
++        assertEquals(listOf("fresh"), AngConfigManager.selectTimedOutServers(subscriptionGuids, results))
 +    }
 +
 +    @Test
@@ -252,11 +252,14 @@ index 00000000..ff146816
 +        val subscriptionGuids = listOf("kept")
 +        val results = mapOf("removed" to -1L, "kept" to -1L)
 +
-+        assertEquals(listOf("kept"), selectTimedOutServers(subscriptionGuids, results))
++        assertEquals(listOf("kept"), AngConfigManager.selectTimedOutServers(subscriptionGuids, results))
 +    }
 +
 +    @Test
 +    fun `empty subscription selects nothing`() {
-+        assertEquals(emptyList<String>(), selectTimedOutServers(emptyList(), mapOf("a" to -1L)))
++        assertEquals(
++            emptyList<String>(),
++            AngConfigManager.selectTimedOutServers(emptyList(), mapOf("a" to -1L))
++        )
 +    }
 +}
