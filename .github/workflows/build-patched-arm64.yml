@@ -1,4 +1,4 @@
-name: Build Patched arm64-v8a APK
+name: Build Patched Debug APK
 
 on:
   workflow_dispatch:
@@ -109,9 +109,15 @@ jobs:
           -PNDK_VERSION="$NDK_VERSION" \
           -Pandroid.injected.build.abi=arm64-v8a
 
-    - name: Upload arm64-v8a APK
+    - name: List generated APKs
+      run: |
+        find "${{ github.workspace }}/V2rayNG/app/build/outputs/apk" \
+          -type f -name "*.apk" -print
+
+    - name: Upload APK
       uses: actions/upload-artifact@v7
       if: ${{ success() }}
       with:
         name: arm64-v8a
-        path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/playstore/debug/*arm64-v8a*.apk
+        path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/**/*.apk
+        if-no-files-found: error
