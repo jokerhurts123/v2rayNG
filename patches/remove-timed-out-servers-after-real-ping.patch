@@ -164,6 +164,8 @@ index 3ba2e721..951c904c 100644
                  MessageHelper.sendMsg2UI(
                      this,
 @@ -162,7 +170,17 @@ class CoreTestService : Service() {
+ 
+             is RealPingEvent.Finish -> {
                  if (message.subscriptionId.isNotEmpty()) {
 -                    if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
 +                    if (message.removeTimedOutAfterTest) {
@@ -184,7 +186,7 @@ diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt b/V2ray
 index 0ee40907..880c48fd 100644
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt
-@@ -386,7 +386,7 @@ class MainViewModel(
+@@ -380,8 +380,8 @@ class MainViewModel(
          when (action) {
              MainAction.Initialize -> initialize()
              MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
@@ -192,6 +194,7 @@ index 0ee40907..880c48fd 100644
 -            MainAction.TestRealAllServers -> testAllRealPing()
 +            MainAction.TestAllServers -> testAllRealPing(onlyTcp = true)
 +            MainAction.TestRealAllServers -> testAllRealPing(removeTimedOutAfterTest = true)
+             MainAction.CancelTesting -> cancelAllPing()
              MainAction.RemoveAllServers -> removeAllServerAsync()
              MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
 @@ -938,7 +938,7 @@ class MainViewModel(
@@ -223,7 +226,7 @@ index 0ee40907..880c48fd 100644
          }
 diff --git a/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
 new file mode 100644
-index 00000000..11783dab 100644
+index 00000000..11783dab
 --- /dev/null
 +++ b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
 @@ -0,0 +1,50 @@
