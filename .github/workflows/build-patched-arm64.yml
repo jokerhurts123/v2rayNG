@@ -67,14 +67,14 @@ jobs:
 
     - name: Copy libhevtun
       run: |
-        cp -r ${{ github.workspace }}/libs ${{ github.workspace }}/V2rayNG/app
+        cp -r "${{ github.workspace }}/libs" "${{ github.workspace }}/V2rayNG/app"
 
     - name: Fetch AndroidLibXrayLite tag
       run: |
         pushd AndroidLibXrayLite
         CURRENT_TAG=$(git describe --tags --abbrev=0)
         echo "Current tag in this repo: $CURRENT_TAG"
-        echo "CURRENT_TAG=$CURRENT_TAG" >> $GITHUB_ENV
+        echo "CURRENT_TAG=$CURRENT_TAG" >> "$GITHUB_ENV"
         popd
 
     - name: Download libv2ray
@@ -93,7 +93,7 @@ jobs:
 
     - name: Verify patched parsing behavior
       run: |
-        cd ${{ github.workspace }}/V2rayNG
+        cd "${{ github.workspace }}/V2rayNG"
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
         ./gradlew :app:testPlaystoreDebugUnitTest \
@@ -102,22 +102,26 @@ jobs:
 
     - name: Build arm64-v8a Debug APK
       run: |
-        cd ${{ github.workspace }}/V2rayNG
+        cd "${{ github.workspace }}/V2rayNG"
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
         ./gradlew :app:assemblePlaystoreDebug \
           -PNDK_VERSION="$NDK_VERSION" \
           -Pandroid.injected.build.abi=arm64-v8a
 
-    - name: List generated APKs
+    - name: Locate generated APKs
+      if: ${{ always() }}
       run: |
-        find "${{ github.workspace }}/V2rayNG/app/build/outputs/apk" \
-          -type f -name "*.apk" -print
+        echo "Workspace: $GITHUB_WORKSPACE"
+        echo "APK files:"
+        find "$GITHUB_WORKSPACE" -type f -name "*.apk" -print || true
+        echo "Build output directories:"
+        find "$GITHUB_WORKSPACE" -type d -name outputs -print || true
 
     - name: Upload APK
       uses: actions/upload-artifact@v7
       if: ${{ success() }}
       with:
         name: arm64-v8a
-        path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/**/*.apk
+        path: ${{ github.workspace }}/**/*.apk
         if-no-files-found: error
