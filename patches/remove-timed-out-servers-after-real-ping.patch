@@ -1,5 +1,5 @@
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/dto/TestServiceMessage.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/dto/TestServiceMessage.kt
-index 052d468c..982ba1d7 100644
+index 052d468..982ba1d 100644
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/dto/TestServiceMessage.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/dto/TestServiceMessage.kt
 @@ -6,6 +6,7 @@ data class TestServiceMessage(
@@ -12,7 +12,7 @@ index 052d468c..982ba1d7 100644
  ) : Serializable
  
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
-index 686a509c..3ed8bf2b 100644
+index 686a509..3ed8bf2 100644
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/AngConfigManager.kt
 @@ -594,6 +594,28 @@ object AngConfigManager {
@@ -45,7 +45,7 @@ index 686a509c..3ed8bf2b 100644
       * Sorts servers by test results for a subscription.
       *
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/MmkvManager.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/MmkvManager.kt
-index 9137eaa1..fed74d58 100644
+index c73e734..bf50599 100644
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/handler/MmkvManager.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/handler/MmkvManager.kt
 @@ -100,6 +100,18 @@ object MmkvManager {
@@ -120,10 +120,10 @@ index 9137eaa1..fed74d58 100644
      }
  
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt
-index 3ba2e721..951c904c 100644
+index 594f197..514fd86 100644
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt
-@@ -118,6 +118,7 @@ class CoreTestService : Service() {
+@@ -119,6 +119,7 @@ class CoreTestService : Service() {
          }
  
          if (guidsList.isNotEmpty()) {
@@ -131,7 +131,7 @@ index 3ba2e721..951c904c 100644
              lateinit var worker: RealPingWorkerService
              worker = RealPingWorkerService(
                  context = this,
-@@ -125,7 +126,7 @@ class CoreTestService : Service() {
+@@ -126,7 +127,7 @@ class CoreTestService : Service() {
                  onlyTcp = message.onlyTcp,
                  onEvent = { event ->
                      if (activeWorkers.containsKey(worker)) {
@@ -140,7 +140,7 @@ index 3ba2e721..951c904c 100644
                      }
                  }
              )
-@@ -138,7 +139,13 @@ class CoreTestService : Service() {
+@@ -139,7 +140,13 @@ class CoreTestService : Service() {
          }
      }
  
@@ -155,7 +155,7 @@ index 3ba2e721..951c904c 100644
          when (event) {
              is RealPingEvent.Progress -> {
                  NotificationHelper.updateNotification(
-@@ -151,6 +158,7 @@ class CoreTestService : Service() {
+@@ -152,6 +159,7 @@ class CoreTestService : Service() {
              }
  
              is RealPingEvent.Result -> {
@@ -163,7 +163,7 @@ index 3ba2e721..951c904c 100644
                  MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
                  MessageHelper.sendMsg2UI(
                      this,
-@@ -162,7 +170,17 @@ class CoreTestService : Service() {
+@@ -163,7 +171,17 @@ class CoreTestService : Service() {
  
              is RealPingEvent.Finish -> {
                  if (message.subscriptionId.isNotEmpty()) {
@@ -183,10 +183,10 @@ index 3ba2e721..951c904c 100644
                      }
  
 diff --git a/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt b/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt
-index 0ee40907..880c48fd 100644
+index 53ade81..a79e90e 100644
 --- a/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt
 +++ b/V2rayNG/app/src/main/java/com/v2ray/ang/vm/MainViewModel.kt
-@@ -380,8 +380,8 @@ class MainViewModel(
+@@ -386,8 +386,8 @@ class MainViewModel(
          when (action) {
              MainAction.Initialize -> initialize()
              MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
@@ -194,10 +194,10 @@ index 0ee40907..880c48fd 100644
 -            MainAction.TestRealAllServers -> testAllRealPing()
 +            MainAction.TestAllServers -> testAllRealPing(onlyTcp = true)
 +            MainAction.TestRealAllServers -> testAllRealPing(removeTimedOutAfterTest = true)
-             MainAction.CancelTesting -> cancelAllPing()
              MainAction.RemoveAllServers -> removeAllServerAsync()
              MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
-@@ -938,7 +938,7 @@ class MainViewModel(
+             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
+@@ -949,7 +949,7 @@ class MainViewModel(
          }
      }
  
@@ -206,7 +206,7 @@ index 0ee40907..880c48fd 100644
          cancelAllPing()
          val groupId = uiState.value.selectedGroupId
          val servers = currentServers()
-@@ -963,7 +963,8 @@ class MainViewModel(
+@@ -974,7 +974,8 @@ class MainViewModel(
              key = AppConfig.MSG_MEASURE_CONFIG_START,
              subscriptionId = groupId,
              serverGuids = if (uiState.value.searchQuery.isNotEmpty()) serverGuids else emptyList(),
@@ -216,7 +216,7 @@ index 0ee40907..880c48fd 100644
          )
          _uiState.update {
              it.copy(
-@@ -1004,6 +1005,7 @@ class MainViewModel(
+@@ -1015,6 +1016,7 @@ class MainViewModel(
          if (testRequests.completeBulk(requestId) == null) return
          resetTestStatus()
          viewModelScope.launch(ioDispatcher) {
@@ -226,7 +226,7 @@ index 0ee40907..880c48fd 100644
          }
 diff --git a/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
 new file mode 100644
-index 00000000..11783dab
+index 0000000..11783da
 --- /dev/null
 +++ b/V2rayNG/app/src/test/java/com/v2ray/ang/handler/TimedOutServerSelectionTest.kt
 @@ -0,0 +1,50 @@
