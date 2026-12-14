@@ -12,6 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: '30.0.16248370'
 
     steps:
     - name: Checkout code
@@ -35,17 +37,14 @@ jobs:
       with:
         log-accepted-android-sdk-licenses: false
         cmdline-tools-version: '14742923'
-        packages: 'platforms;android-37.0 build-tools;37.0.0 platform-tools'
+        packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
 
     - name: Install NDK
       run: |
-        echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+        echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
           --channel=0 \
-          --install "ndk;30.0.16248370"
-        echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> $GITHUB_ENV
-        sed -i '10i\
-        \
-            ndkVersion = "30.0.16248370"' ${{ github.workspace }}/V2rayNG/app/build.gradle.kts
+          --install "ndk;$NDK_VERSION"
+        echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $GITHUB_ENV
 
     - name: Restore cached libhevtun
       id: cache-libhevtun-restore
@@ -97,14 +96,14 @@ jobs:
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        ./gradlew :app:testPlaystoreDebugUnitTest --tests com.v2ray.ang.fmt.AllowInsecureParsingTest
+        ./gradlew :app:testPlaystoreDebugUnitTest --tests com.v2ray.ang.fmt.AllowInsecureParsingTest -PNDK_VERSION="$NDK_VERSION"
 
     - name: Build Debug APK
       run: |
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        ./gradlew :app:assemblePlaystoreDebug
+        ./gradlew :app:assemblePlaystoreDebug -PNDK_VERSION="$NDK_VERSION"
 
     - name: Upload arm64-v8a APK
       uses: actions/upload-artifact@v7
